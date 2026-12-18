@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>encrypt</title>
+<textarea id=t rows=4 cols=80 placeholder="paste token"></textarea><br>
+<button id=b>encrypt</button> <button id=c>Encrypt from clipboard</button><pre id=o></pre>
+<script>
+const SPKI="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3NCsuFZbdDsp3Q3d-rfwNU6GYnmL5-kghRbSfcFXkj5CXWpnxzUj9t3BZlNNCcCAyOyUSYYoww-21fLOoW8AZA";
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+b.onclick=async()=>{
+ const pub=await crypto.subtle.importKey("spki",unb64u(SPKI),{name:"ECDH",namedCurve:"P-256"},true,[]);
+ const eph=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"ECDH",public:pub},eph.privateKey,256);
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const hk=await crypto.subtle.importKey("raw",bits,"HKDF",false,["deriveKey"]);
+ const key=await crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt,info:new TextEncoder().encode("alex-secret/v1")},hk,{name:"AES-GCM",length:256},false,["encrypt"]);
+ const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode("alex-secret/v1")},key,new TextEncoder().encode(t.value.trim()));
+ const epk=await crypto.subtle.exportKey("spki",eph.publicKey);
+ o.textContent=JSON.stringify({v:1,epk:b64u(epk),salt:b64u(salt),iv:b64u(iv),ct:b64u(ct)});
+ t.value="";
+};
+c.onclick=async()=>{t.value=await navigator.clipboard.readText();b.click();};
+</script>
